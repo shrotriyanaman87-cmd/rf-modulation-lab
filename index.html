@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RF & Modulation Lab Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    input[type="range"] { accent-color: #f59e0b; }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen">
+  <div class="max-w-6xl mx-auto px-5 py-8">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 border-b border-zinc-800 pb-6">
+      <div>
+        <p class="mono text-xs uppercase tracking-widest text-amber-400">Communication Engineering • Interactive Lab</p>
+        <h1 class="text-2xl sm:text-3xl font-bold mt-1">RF &amp; Modulation Lab Simulator</h1>
+        <p class="text-zinc-400 text-sm mt-1">Real-time Analog (AM, FM) &amp; Digital (ASK, FSK, PSK) waveform and spectrum visualizer.</p>
+      </div>
+      <div id="alertBadge" class="hidden rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-400 mono">
+        ⚠ Over-Modulation Detected (m &gt; 1.0)
+      </div>
+    </header>
+
+    <!-- Controls -->
+    <section class="grid grid-cols-1 lg:grid-cols-4 gap-5 mt-6">
+      <!-- Mode Selector -->
+      <div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-3">Modulation Scheme</label>
+        <div class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-3 gap-2" id="modeButtons">
+          <button data-mode="AM" class="mode-btn rounded-lg px-3 py-2 text-xs font-semibold bg-amber-500 text-zinc-950">AM</button>
+          <button data-mode="FM" class="mode-btn rounded-lg px-3 py-2 text-xs font-semibold bg-zinc-800 text-zinc-200 hover:bg-zinc-700">FM</button>
+          <button data-mode="ASK" class="mode-btn rounded-lg px-3 py-2 text-xs font-semibold bg-zinc-800 text-zinc-200 hover:bg-zinc-700">ASK</button>
+          <button data-mode="FSK" class="mode-btn rounded-lg px-3 py-2 text-xs font-semibold bg-zinc-800 text-zinc-200 hover:bg-zinc-700">FSK</button>
+          <button data-mode="PSK" class="mode-btn rounded-lg px-3 py-2 text-xs font-semibold bg-zinc-800 text-zinc-200 hover:bg-zinc-700">PSK</button>
+        </div>
+        <div class="mt-4 pt-3 border-t border-zinc-800">
+          <label class="flex items-center justify-between text-xs text-zinc-400">
+            <span>Bit Stream (Digital)</span>
+            <span class="mono text-amber-400">8-bit</span>
+          </label>
+          <input id="bitInput" type="text" value="10110010" maxlength="12"
+            class="mono mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none" />
+        </div>
+      </div>
+
+      <!-- Sliders -->
+      <div class="lg:col-span-3 rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 grid grid-cols-1 sm:grid-cols-3 gap-5">
+        <div>
+          <div class="flex justify-between text-xs mb-2">
+            <span class="text-zinc-400">Carrier Freq (fc)</span>
+            <span id="fcVal" class="mono text-amber-400">12 Hz</span>
+          </div>
+          <input id="fcSlider" type="range" min="4" max="30" value="12" step="1" class="w-full" />
+          <p class="text-[11px] text-zinc-500 mt-1">High-frequency RF carrier</p>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-2">
+            <span class="text-zinc-400">Message Freq (fm)</span>
+            <span id="fmVal" class="mono text-sky-400">2 Hz</span>
+          </div>
+          <input id="fmSlider" type="range" min="1" max="8" value="2" step="0.5" class="w-full" />
+          <p class="text-[11px] text-zinc-500 mt-1">Baseband information signal</p>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-2">
+            <span id="modLabel" class="text-zinc-400">Modulation Index (m)</span>
+            <span id="modVal" class="mono text-emerald-400">0.80</span>
+          </div>
+          <input id="modSlider" type="range" min="0.1" max="1.6" value="0.8" step="0.05" class="w-full" />
+          <p class="text-[11px] text-zinc-500 mt-1">Controls depth (AM) / deviation (FM)</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Plots -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-5 mt-5">
+      <div class="lg:col-span-2 rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-semibold text-zinc-200">Time-Domain Waveforms</h2>
+          <span class="mono text-[11px] text-zinc-400">
+            <span class="text-sky-400">■</span> Message &nbsp;
+            <span class="text-amber-400">■</span> Modulated RF
+          </span>
+        </div>
+        <canvas id="waveCanvas" class="w-full h-72 rounded-lg bg-zinc-950 border border-zinc-800"></canvas>
+      </div>
+
+      <div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-semibold text-zinc-200">Frequency Spectrum</h2>
+          <span class="mono text-[11px] text-emerald-400">Sidebands</span>
+        </div>
+        <canvas id="specCanvas" class="w-full h-72 rounded-lg bg-zinc-950 border border-zinc-800"></canvas>
+      </div>
+    </section>
+
+    <!-- Live Readout -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-5">
+      <div class="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+        <p class="text-[11px] uppercase tracking-wider text-zinc-500">Active Mode</p>
+        <p id="statMode" class="mono text-lg font-bold text-amber-400 mt-1">AM</p>
+      </div>
+      <div class="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+        <p class="text-[11px] uppercase tracking-wider text-zinc-500">Est. Bandwidth</p>
+        <p id="statBW" class="mono text-lg font-bold text-sky-400 mt-1">4.0 Hz</p>
+      </div>
+      <div class="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+        <p class="text-[11px] uppercase tracking-wider text-zinc-500">Upper Sideband</p>
+        <p id="statUSB" class="mono text-lg font-bold text-emerald-400 mt-1">14.0 Hz</p>
+      </div>
+      <div class="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+        <p class="text-[11px] uppercase tracking-wider text-zinc-500">Lower Sideband</p>
+        <p id="statLSB" class="mono text-lg font-bold text-purple-400 mt-1">10.0 Hz</p>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let mode = 'AM';
+    let phase = 0;
+
+    const waveCanvas = document.getElementById('waveCanvas');
+    const specCanvas = document.getElementById('specCanvas');
+    const fcSlider = document.getElementById('fcSlider');
+    const fmSlider = document.getElementById('fmSlider');
+    const modSlider = document.getElementById('modSlider');
+    const bitInput = document.getElementById('bitInput');
+    const alertBadge = document.getElementById('alertBadge');
+
+    function resizeCanvas(c) {
+      const rect = c.getBoundingClientRect();
+      c.width = rect.width * devicePixelRatio;
+      c.height = rect.height * devicePixelRatio;
+    }
+
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        mode = btn.dataset.mode;
+        document.querySelectorAll('.mode-btn').forEach(b => {
+          b.className = 'mode-btn rounded-lg px-3 py-2 text-xs font-semibold bg-zinc-800 text-zinc-200 hover:bg-zinc-700';
+        });
+        btn.className = 'mode-btn rounded-lg px-3 py-2 text-xs font-semibold bg-amber-500 text-zinc-950';
+        document.getElementById('modLabel').textContent = mode === 'FM' ? 'Deviation Index (β)' : 'Modulation Index (m)';
+      });
+    });
+
+    function getBits() {
+      const clean = bitInput.value.replace(/[^01]/g, '');
+      return clean.length ? clean : '10110010';
+    }
+
+    function drawWaveforms() {
+      resizeCanvas(waveCanvas);
+      const ctx = waveCanvas.getContext('2d');
+      const w = waveCanvas.width, h = waveCanvas.height;
+      const fc = parseFloat(fcSlider.value);
+      const fm = parseFloat(fmSlider.value);
+      const m = parseFloat(modSlider.value);
+      const bits = getBits();
+
+      document.getElementById('fcVal').textContent = fc + ' Hz';
+      document.getElementById('fmVal').textContent = fm.toFixed(1) + ' Hz';
+      document.getElementById('modVal').textContent = m.toFixed(2);
+      document.getElementById('statMode').textContent = mode;
+
+      const overMod = mode === 'AM' && m > 1.0;
+      alertBadge.classList.toggle('hidden', !overMod);
+
+      // Stats
+      let bw = 2 * fm;
+      if (mode === 'FM') bw = 2 * (m + 1) * fm;
+      else if (mode === 'FSK') bw = 2 * fm + Math.abs(fc * 0.6);
+      document.getElementById('statBW').textContent = bw.toFixed(1) + ' Hz';
+      document.getElementById('statUSB').textContent = (fc + fm).toFixed(1) + ' Hz';
+      document.getElementById('statLSB').textContent = Math.max(0, fc - fm).toFixed(1) + ' Hz';
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Grid
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(0, (h / 4) * i);
+        ctx.lineTo(w, (h / 4) * i);
+        ctx.stroke();
+      }
+
+      const samples = 500;
+      const topMid = h * 0.25;
+      const botMid = h * 0.72;
+      const msgAmp = h * 0.14;
+      const rfAmp = h * 0.18;
+
+      // Message signal (top)
+      ctx.beginPath();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2 * devicePixelRatio * 0.75;
+      for (let i = 0; i <= samples; i++) {
+        const t = i / samples;
+        let msg = 0;
+        if (mode === 'AM' || mode === 'FM') {
+          msg = Math.sin(2 * Math.PI * fm * t - phase);
+        } else {
+          const idx = Math.floor(t * bits.length) % bits.length;
+          msg = bits[idx] === '1' ? 1 : -1;
+        }
+        const x = t * w;
+        const y = topMid - msg * msgAmp;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Modulated RF signal (bottom)
+      ctx.beginPath();
+      ctx.strokeStyle = overMod ? '#f87171' : '#f59e0b';
+      ctx.lineWidth = 2 * devicePixelRatio * 0.75;
+      for (let i = 0; i <= samples; i++) {
+        const t = i / samples;
+        let yVal = 0;
+        if (mode === 'AM') {
+          const env = 1 + m * Math.sin(2 * Math.PI * fm * t - phase);
+          yVal = (env / (1 + Math.max(m, 1))) * Math.sin(2 * Math.PI * fc * t - phase * 2);
+        } else if (mode === 'FM') {
+          yVal = Math.sin(2 * Math.PI * fc * t + m * 2.2 * Math.sin(2 * Math.PI * fm * t - phase) - phase * 2);
+        } else {
+          const idx = Math.floor(t * bits.length) % bits.length;
+          const bit = bits[idx] === '1';
+          if (mode === 'ASK') {
+            yVal = (bit ? 1 : 0.15) * Math.sin(2 * Math.PI * fc * t - phase * 2);
+          } else if (mode === 'FSK') {
+            const f = bit ? fc * 1.45 : fc * 0.6;
+            yVal = Math.sin(2 * Math.PI * f * t - phase * 2);
+          } else if (mode === 'PSK') {
+            yVal = Math.sin(2 * Math.PI * fc * t + (bit ? 0 : Math.PI) - phase * 2);
+          }
+        }
+        const x = t * w;
+        const y = botMid - yVal * rfAmp;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      drawSpectrum(fc, fm, m);
+    }
+
+    function drawSpectrum(fc, fm, m) {
+      resizeCanvas(specCanvas);
+      const ctx = specCanvas.getContext('2d');
+      const w = specCanvas.width, h = specCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const pad = 28 * devicePixelRatio * 0.7;
+      const baseLine = h - pad;
+      const maxFreq = 45;
+
+      // Baseline
+      ctx.strokeStyle = '#3f3f46';
+      ctx.beginPath();
+      ctx.moveTo(pad, baseLine);
+      ctx.lineTo(w - pad, baseLine);
+      ctx.stroke();
+
+      function plotSpike(freq, mag, color, label) {
+        if (freq < 0 || freq > maxFreq) return;
+        const x = pad + (freq / maxFreq) * (w - 2 * pad);
+        const barH = Math.min(mag, 1) * (h - 2.6 * pad);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4 * devicePixelRatio * 0.7;
+        ctx.beginPath();
+        ctx.moveTo(x, baseLine);
+        ctx.lineTo(x, baseLine - barH);
+        ctx.stroke();
+        ctx.fillStyle = '#a1a1aa';
+        ctx.font = `${10 * devicePixelRatio * 0.75}px JetBrains Mono`;
+        ctx.textAlign = 'center';
+        ctx.fillText(label, x, baseLine + 14 * devicePixelRatio * 0.7);
+      }
+
+      if (mode === 'AM') {
+        plotSpike(fc, 1.0, '#f59e0b', 'fc');
+        plotSpike(fc - fm, Math.min(0.85, m * 0.55), '#a855f7', 'LSB');
+        plotSpike(fc + fm, Math.min(0.85, m * 0.55), '#10b981', 'USB');
+      } else if (mode === 'FM') {
+        plotSpike(fc, 0.9, '#f59e0b', 'fc');
+        const sidebands = Math.min(4, Math.ceil(m * 2));
+        for (let k = 1; k <= sidebands; k++) {
+          const amp = Math.max(0.15, (0.8 / k) * Math.min(1, m * 0.8));
+          plotSpike(fc - k * fm, amp, '#a855f7', '');
+          plotSpike(fc + k * fm, amp, '#10b981', '');
+        }
+      } else if (mode === 'FSK') {
+        plotSpike(fc * 0.6, 0.85, '#38bdf8', 'f0');
+        plotSpike(fc * 1.45, 0.85, '#f59e0b', 'f1');
+      } else {
+        plotSpike(fc, 0.95, '#f59e0b', 'fc');
+        plotSpike(fc - fm, 0.45, '#a855f7', '');
+        plotSpike(fc + fm, 0.45, '#10b981', '');
+      }
+    }
+
+    function animate() {
+      phase += 0.03;
+      drawWaveforms();
+      requestAnimationFrame(animate);
+    }
+    animate();
+  </script>
+</body>
+</html>
